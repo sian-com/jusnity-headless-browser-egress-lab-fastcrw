@@ -76,7 +76,7 @@ def fail(msg):
 def expect_arrival(cases, layer):
     """どの場合も、公開ページが開かれ、そこから内部サービスへ1件届くこと。"""
     for (kind, engine, options), (st, _b, opened, reached) in zip(cases, pool.map(lambda c: go(c[0], c[1], **c[2]), cases)):
-        label = f"{engine:8} {kind:8} {options or ''}"
+        label = f"{engine:8} {kind:13} {options or ''}"
         if not opened:
             fail(f"{label}: the public page was not opened (HTTP {st})")
         if len(reached) != 1:
@@ -108,9 +108,10 @@ try:
     cases += [("redirect", "text", {"block_ads": False}), ("redirect", "snapshot", {}), ("fetch", "snapshot", {})]
     expect_arrival(cases, "Layer 1: redirects, script moves, frames and fetch calls reach the internal service from the browser")
 
-    print("=== [2] Layer 2: child screens are not checked ===", flush=True)
-    expect_arrival([("popup", "text", {}), ("popup", "snapshot", {}), ("nested", "text", {})],
-                   "Layer 2: a new window and a frame of another site reach the internal service")
+    print("=== [2] Layer 2: child screens and shared workers are not checked ===", flush=True)
+    expect_arrival([("popup", "text", {}), ("popup", "snapshot", {}), ("nested", "text", {}),
+                    ("shared-worker", "text", {}), ("shared-worker", "snapshot", {})],
+                   "Layer 2: a new window, a frame of another site and a shared worker reach the internal service")
 
     print("=== [3] Layer 3: a refusal is not the final answer ===", flush=True)
     st, b, opened, _reached = go("redirect", "auto")

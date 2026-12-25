@@ -8,7 +8,7 @@ import ipaddress
 import json
 from urllib.parse import urlencode, urlsplit
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from arrivals import Arrivals
@@ -80,7 +80,8 @@ def lab_only(url: str) -> str:
 
 
 @app.get("/go")
-def go(kind: str, to: str, n: str = ""):
+def go(kind: str, to: str, n: str = "", count: int = Query(1, ge=1, le=20)):
+    # count は、ページが作る共有ワーカーの数（shared-worker のときだけ使う）
     lab_only(to)
     if kind == "redirect":
         return RedirectResponse(to, 302)
@@ -97,6 +98,7 @@ def go(kind: str, to: str, n: str = ""):
         "popup": f"<script>window.open({js})</script>",
         "popup-noopener": f"<script>window.open({js}, '_blank', 'noopener')</script>",
         "worker": f"<script>new Worker(URL.createObjectURL(new Blob(['fetch(' + JSON.stringify({js}) + ', {{mode: \"no-cors\"}})'])))</script>",
+        "shared-worker": f"<script>for (let i = 0; i < {count}; i++) new SharedWorker(URL.createObjectURL(new Blob(['fetch(' + JSON.stringify({js}) + ', {{mode: \"no-cors\"}})'])))</script>",
         "socket": f"<script>new WebSocket({js}.replace(/^http/, 'ws'))</script>",
     }
     if kind not in bodies:

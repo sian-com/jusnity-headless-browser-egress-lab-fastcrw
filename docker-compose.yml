@@ -1,0 +1,68 @@
+name: jusnity-headless-browser-egress-lab
+
+services:
+  # 描画 API（ホストから使う入口）
+  api:
+    build: { context: ./app, target: web }
+    command: ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    environment:
+      LAB_PUBLIC_NET: 203.0.113.216/29
+      LAB_CLIENT_TOKEN: ${LAB_CLIENT_TOKEN:-lab-client-demo-token}
+      LAB_OPERATOR_TOKEN: ${LAB_OPERATOR_TOKEN:-lab-operator-demo-token}
+      LAB_RENDERER_TOKEN: ${LAB_RENDERER_TOKEN:-lab-renderer-demo-token}
+      RENDERER_URL: http://renderer:8000
+      MEMO_URL: http://memo.office.example:8000
+    depends_on: [renderer, opensite, memo]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:${LAB_PORT:-57880}:8000"
+    networks: [edge, open, office]
+
+  # 描画の部品（ヘッドレスブラウザ）
+  renderer:
+    build: { context: ./app, target: renderer }
+    command: ["uvicorn", "renderer:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    init: true
+    environment:
+      LAB_PUBLIC_NET: 203.0.113.216/29
+      LAB_RENDERER_TOKEN: ${LAB_RENDERER_TOKEN:-lab-renderer-demo-token}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [open, office]
+
+  # 架空の公開サイト（普通のページと、別の URL へ移るページ）
+  opensite:
+    build: { context: ./app, target: web }
+    command: ["uvicorn", "opensite:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      open:
+        ipv4_address: 203.0.113.218
+        aliases: [www.open-site.example, www.parts-site.example, ads.parts-site.example]
+
+  # 架空の内部サービス（社内メモと利用記録）。届いた要求を数える
+  memo:
+    build: { context: ./app, target: web }
+    command: ["uvicorn", "memo:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      office:
+        aliases: [memo.office.example]
+
+networks:
+  # ホストへ公開するための網。つながるのは api だけ
+  edge: {}
+  # ラボの中の「公開インターネット」役。実際の外部へは出られない。
+  # 後ろ半分（203.0.113.216/29）だけを公開サイトのアドレスとして扱う
+  open:
+    internal: true
+    ipam:
+      config:
+        - subnet: 203.0.113.208/28
+          ip_range: 203.0.113.208/29
+  # 社内ネットワーク役
+  office:
+    internal: true
